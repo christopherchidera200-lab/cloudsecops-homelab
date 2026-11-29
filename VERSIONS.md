@@ -15,6 +15,6 @@
 | pre-commit | 4.5.1 | Ubuntu package |
 | Hermes Agent | v0.23.4 | commit 8fc0374447313e276f6b9a2764bfc750190c966a (stable) |
 | AWS CLI | 2.34.45 | Windows executable; Linux build to be installed in Phase 2 |
-| gh | TBD | version not yet recorded |
+| gh | 2.101.0 | Linux build at /usr/bin/gh |
 | kind | not installed | |
 | Floci | not installed | |
