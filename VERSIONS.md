@@ -1,0 +1,20 @@
+# Version Inventory
+
+| Tool | Version | Notes |
+|------|---------|-------|
+| Windows 11 | build 10.0.26300.9818 | host OS |
+| WSL | 2.7.3.0 | kernel 6.6.114.1-1 |
+| Ubuntu (WSL) | 26.04 "resolute" | user chris |
+| Docker Desktop | 29.7.2 | |
+| Git | 2.53.0 | |
+| GNU Make | 4.4.1 | |
+| Terraform | 1.16.2 | Linux build |
+| kubectl | client 1.37.0 | |
+| Python | 3.14.4 | system Python |
+| Gitleaks | 8.30.1 | installed at ~/.local/bin, checksum verified |
+| pre-commit | 4.5.1 | Ubuntu package |
+| Hermes Agent | v0.23.4 | commit 8fc0374447313e276f6b9a2764bfc750190c966a (stable) |
+| AWS CLI | 2.34.45 | Windows executable; Linux build to be installed in Phase 2 |
+| gh | TBD | version not yet recorded |
+| kind | not installed | |
+| Floci | not installed | |
