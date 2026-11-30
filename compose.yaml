@@ -23,6 +23,13 @@ services:
       - /tmp
     cap_drop:
       - ALL
+    # The image starts as root and re-executes itself as uid 1001 with
+    # "chroot --userspec", which needs these three capabilities. Found by
+    # experiment (SYS_CHROOT alone fails). Do not add more without evidence.
+    cap_add:
+      - SETGID
+      - SETUID
+      - SYS_CHROOT
     security_opt:
       - no-new-privileges:true
     restart: "no"
