@@ -8,7 +8,7 @@
 
 **Amendment 1 (24 November 2026), approved by Christopher.** Task 1.1 measured the host at about 16 GB of RAM (4 cores, 8 threads), not the 8 GB this document was written for. Changes: WSL2 cap of 6 GB, swap 4 GB, and 6 processors (§2, §4, §5, §19, R1, Phase 1). The runtime profiles are unchanged and are still designed to fit in 4 GB, so the README works on an 8 GB laptop and your own sessions have headroom. Nothing else in v3 changes.
 
-**Amendment 2 (29 November 2026), approved by Christopher. Phase 1 findings, now decided:** (1) `~/.aws` in WSL is a symlink to `C:\Users\ADMIN\.aws`, which holds real credentials used for other work. The wording "no AWS credentials on the machine" (§10.1 row 1, §11.3, Phase 1 DoD) is replaced by "the lab is isolated from existing credentials": lab shells use dummy values and point the AWS file settings at /dev/null, and Phase 12 uses fresh short-lived credentials. (2) Hermes now runs inside WSL (launched only through a locked-down wrapper) with its terminal, web, browser and code tools disabled; its writes are restricted to the project, but its file reads are not (§3, §3.4). (3) `aws` in WSL resolves to the Windows executable; installing the Linux AWS CLI first on PATH is a Phase 2 prerequisite.
+**Amendment 2 (29 November 2026), approved by Christopher. Phase 1 findings, now decided:** (1) `~/.aws` in WSL is a symlink to `C:\Users\ADMIN\.aws`, which holds real credentials used for other work. The wording "no AWS credentials on the machine" (§10.1 row 1, §11.3, Phase 1 DoD) is replaced by "the lab is isolated from existing credentials": lab shells use dummy values and point the AWS file settings at /dev/null, and Phase 12 uses fresh short-lived credentials. (2) Hermes now runs inside WSL (launched only through a locked-down wrapper) with its terminal, web, browser and code tools disabled; its writes are restricted to the project, but its file reads are not (§3, §3.4). (3) Open exception recorded at Phase 1 sign-off: `~/.local/bin/aws` is a shim (`exec aws.exe`) that forwards to the Windows AWS CLI, which reads the real Windows credentials regardless of lab settings. Isolation is met for Hermes (the launcher redirects its AWS and GitHub configuration to dummy locations, and dummy values and redirects were proven) but not for an `aws` command typed by hand. No `aws` command is run in WSL until the Linux AWS CLI is installed first on PATH and verified, which is a Phase 2 prerequisite.
 
 ------------------------------------------------------------------------
 
@@ -46,7 +46,7 @@
 | Real AWS          | Included as Phase 12; gated, cost-controlled, and not used before Phase 12                                                                          |
 | Claude Code       | Not available and not used                                                                                                                          |
 
-**Measured in Phase 1 (24 November 2026):** about 16 GB RAM (WSL2 sees 7.6 GiB by default), 4 cores / 8 threads, about 48 GiB free on `C:` (where the WSL2 and Docker virtual disks live), cgroup v2, Docker 29.7.2, Python 3.14.4, Terraform 1.16.2 (Linux build), `kubectl` 1.37.0 client, GNU Make 4.4.1. `aws` inside WSL currently resolves to the Windows executable, not a Linux build. `pre-commit` and `gitleaks` are now installed; `kind` is not. The project directory is a Git repository on `main`. Docker Desktop already held about 18 GB (13 images and build cache) from other work, and it is not to be pruned without approval; free space on `C:` was about 46 GiB at the latest check. Still to measure: the idle memory baseline.
+**Measured in Phase 1 (24 November 2026):** about 16 GB RAM (WSL2 sees 7.6 GiB by default), 4 cores / 8 threads, about 48 GiB free on `C:` (where the WSL2 and Docker virtual disks live), cgroup v2, Docker 29.7.2, Python 3.14.4, Terraform 1.16.2 (Linux build), `kubectl` 1.37.0 client, GNU Make 4.4.1. `aws` inside WSL currently resolves to a shim (`~/.local/bin/aws`, which runs `exec aws.exe`) that forwards to the Windows executable, not a Linux build. `pre-commit` and `gitleaks` are now installed; `kind` is not. The project directory is a Git repository on `main`. Docker Desktop already held about 18 GB (13 images and build cache) from other work, and it is not to be pruned without approval; free space on `C:` was about 46 GiB at the latest check. Still to measure: the idle memory baseline.
 
 **Non-negotiable principles (every section below is checked against these):**
 
@@ -730,7 +730,7 @@ Each phase block lists: objective, why, technologies, **Claude** (teaches and pr
   - [ ] Hardware and version facts recorded
   - [ ] WSL2 limits applied and confirmed by a memory check inside WSL2
   - [ ] Idle memory baseline recorded (WSL2 and Docker Desktop)
-  - [ ] The lab is isolated from existing AWS credentials and profiles on the machine
+  - [ ] The lab is isolated from existing AWS credentials and profiles on the machine. Met for Hermes (launcher redirects AWS and GitHub configuration to dummy locations). Open exception: `~/.local/bin/aws` forwards to the Windows `aws.exe`, which uses the real Windows credentials regardless of lab settings; it closes with the Phase 2 item on the Linux AWS CLI, and no `aws` commands are run in WSL until then
   - [ ] A planted fake secret is blocked by the pre-commit hook
   - [ ] Existing directory contents inventoried; no second project directory exists
   - [ ] `main` protected on GitHub; ADR-0001 and rules of engagement committed
@@ -741,14 +741,14 @@ Each phase block lists: objective, why, technologies, **Claude** (teaches and pr
 
 - **Objective:** Floci running safely and lightly; S3, DynamoDB, and SQS understood by hand.
 - **Why:** learn each service manually before codifying it, and learn the emulator's limits before building on it.
-- **Technologies:** Docker Compose, Floci (pinned; confirm the official image source), AWS CLI v2 (Linux build, installed first on PATH, because `aws` in WSL currently resolves to the Windows executable) with dummy credentials.
+- **Technologies:** Docker Compose, Floci (pinned; confirm the official image source), AWS CLI v2 (Linux build, installed first on PATH, because `aws` in WSL currently resolves to a shim that runs the Windows `aws.exe`, which uses the real Windows credentials; no `aws` command is run in WSL until this is done) with dummy credentials.
 - **Claude:** explains what an emulator is and is not, S3/DynamoDB/SQS behaviour, SigV4 and dummy credentials, why loopback binding matters, Floci storage modes; sets the fidelity-register format; reviews the compose file.
 - **Hermes:** `compose.yaml` (Floci only, loopback-published, memory-limited), lab environment template with dummy values, Makefile targets to start and stop, `docs/floci-fidelity.md`, a manual exercise sheet.
 - **You:** pull and start Floci; run the exercises (create and use a bucket; create a table and write, read, and conditionally update an item; create a queue and DLQ with a redrive policy; send, receive, delete; watch visibility timeout; force a message to the DLQ); inspect the published port binding; record resource use; reset and restart.
 - **Expected result:** Floci starts in seconds, uses little memory, and every exercise either works or is logged as a divergence.
 - **DoD:**
   - [ ] Floci pinned to an explicit version and reachable on `127.0.0.1` only
-  - [ ] `command -v aws` resolves to the Linux build, not the Windows executable
+  - [ ] `command -v aws` and `aws --version` show the Linux build, not the shim or the Windows executable; this closes the Phase 1 isolation exception
   - [ ] Port binding proven loopback-only
   - [ ] All exercises completed; results recorded
   - [ ] At least three fidelity-register entries, including DLQ redrive behaviour
