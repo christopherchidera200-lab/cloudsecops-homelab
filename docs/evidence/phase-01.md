@@ -1,6 +1,6 @@
 # Phase 1 evidence: Foundation
 
-Status: evidence complete; awaiting owner approval of phase completion.
+Status: complete. Approved by the owner on 30 November 2026, with exception E1 carried into Phase 2.
 
 Collected 29 to 30 November 2026 (WAT). Outputs are copied from real terminal
 sessions and trimmed where marked. No secrets are included.
@@ -73,13 +73,13 @@ Docker: MemTotal=6214508544 NCPU=6
 
 ### Idle memory baseline
 
-Three readings. Docker was running with no containers in every reading.
+Three readings. Docker Desktop was running in every reading. The docker command was not yet reachable from WSL2 at the first reading, so an idle Docker (docker ps empty, nothing in docker stats) was verified at the second and third readings.
 
 | Reading | WSL used | WSL available | Windows in use (compressed) | Windows available |
 |---|---|---|---|---|
 | 29 Nov 23:22, as found (Hermes session and gateway open, many apps) | 1.1 GiB | 4.7 GiB | 12.5 GB (2.4 GB) | 3.3 GB |
 | 29 Nov 23:35, gateway still running | 1.2 GiB | 4.6 GiB | 13.5 GB (3.3 GB) | 2.3 GB |
-| 30 Nov 09:01, trimmed (Hermes gone; Chrome, Claude desktop and Edge helper still open) | 887 MiB | 4.9 GiB | 11.1 GB (1.9 GB) | 4.7 GB |
+| 30 Nov 09:01, trimmed (Hermes gone; Chrome, Edge, Claude desktop, ChatGPT Classic and the Edge WebView helper still open) | 887 MiB | 4.9 GiB | 11.1 GB (1.9 GB) | 4.7 GB |
 
 ```text
 Windows (09:01): TotalVisibleMemorySize 16554004 kB, FreePhysicalMemory 4870864 kB
@@ -245,4 +245,4 @@ docs/security/rules-of-engagement.md.
 
 ## Sign-off
 
-Phase completion approved by owner: pending.
+Phase completion approved by owner: Christopher, 30 November 2026. Exception E1 carried into Phase 2.
