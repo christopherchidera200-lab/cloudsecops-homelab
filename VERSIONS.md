@@ -14,7 +14,7 @@
 | Gitleaks | 8.30.1 | installed at ~/.local/bin, checksum verified |
 | pre-commit | 4.5.1 | Ubuntu package |
 | Hermes Agent | v0.23.4 | commit 8fc0374447313e276f6b9a2764bfc750190c966a (stable) |
-| AWS CLI | 2.34.45 | Windows executable; Linux build to be installed in Phase 2 |
+| AWS CLI | 2.42.7 | Linux build in ~/.local/aws-cli; zip signature verified, sha256 starts cee18910; the Windows exe 2.34.45 is no longer used from WSL |
 | gh | 2.101.0 | Linux build at /usr/bin/gh |
 | kind | not installed | |
 | Floci | not installed | |
