@@ -21,6 +21,10 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+      # The image declares /app/data as a volume, which created an unnamed Docker
+      # volume on every start. A tmpfs here keeps all state in RAM and leaves
+      # nothing behind. Found when docker inspect showed an unexpected mount.
+      - /app/data
     cap_drop:
       - ALL
     # The image starts as root and re-executes itself as uid 1001 with
