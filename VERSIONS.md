@@ -2,7 +2,7 @@
 
 | Tool | Version | Notes |
 |------|---------|-------|
-| Windows 11 | build 10.0.26300.9818 | host OS |
+| Windows 11 | build 10.0.26300.10075 | host OS; was 10.0.26300.9818 at first measurement |
 | WSL | 2.7.3.0 | kernel 6.6.114.1-1 |
 | Ubuntu (WSL) | 26.04 "resolute" | user chris |
 | Docker Desktop | 29.7.2 | |
