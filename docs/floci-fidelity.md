@@ -17,7 +17,7 @@ column in. Do not treat an allow or deny result from Floci as proof of AWS behav
 | F6 | SQS queue URL format | http://localhost:4566/000000000000/name | https://sqs.region.amazonaws.com/account/name | Build queue URLs from configuration; FLOCI_HOSTNAME is needed in Phase 5 |
 | F7 | SQS receipt handle | Readable string containing region, account, queue, message id and a signature | Opaque | Never parse it |
 | F8 | S3 default encryption | head-object reports AES256 without being asked | Likely the same on current S3 (not verified) | Informational |
-| F9 | Image declares /app/data as a Docker volume | Every start created an unnamed volume that survived make down | n/a | Mitigated by a tmpfs over /app/data in compose.yaml; use docker rm -fv for ad hoc containers |
+| F9 | Image declares /app/data as a Docker volume | Every start created an unnamed volume that survived make down; one held 1.161 kB although storage mode was memory | n/a | Mitigated by a tmpfs over /app/data in compose.yaml; use docker rm -fv for ad hoc containers |
 | F10 | Entrypoint privileges | Starts as root, then re-executes as uid 1001 with chroot --userspec | n/a | cap_drop ALL plus SETUID, SETGID and SYS_CHROOT; found by experiment |
 | F11 | Default network exposure | The image command binds 0.0.0.0 inside the container and enables unsafe network exposure | n/a | The host-side publish on 127.0.0.1 is the only exposure control; proven in docs/evidence/phase-02.md |
 
