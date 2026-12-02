@@ -1,6 +1,6 @@
 # Phase 2 evidence: Floci
 
-Status: evidence complete; awaiting owner approval of phase completion.
+Status: complete. Approved by the owner on 2 December 2026, with no open exceptions from this phase.
 
 Collected 30 November to 1 December 2026. Outputs are copied from real terminal
 sessions and trimmed where marked; times are as each tool printed them (WAT or UTC).
@@ -247,4 +247,4 @@ e5b4a6d fix: add the three capabilities Floci's entrypoint needs
 
 ## Sign-off
 
-Phase completion approved by owner: pending.
+Phase completion approved by owner: Christopher, 2 December 2026.

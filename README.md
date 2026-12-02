@@ -4,7 +4,7 @@ A local-first cloud engineering and security lab, built as a portfolio project.
 It simulates a small production environment on one laptop and keeps real AWS
 use gated, minimal, and cost-capped.
 
-**Status:** Phase 1 (Foundation) complete. Phase 2 (Floci) is next. Nothing beyond Phase 1 is built yet.
+**Status:** Phases 1 (Foundation) and 2 (Floci) complete. Phase 3 (Terraform, local) is next. Nothing beyond Phase 2 is built yet.
 
 ## What this project demonstrates
 
@@ -19,7 +19,7 @@ responsibility; nothing is included to look larger.
 | # | Phase | Status |
 |---|-------|--------|
 | 1 | Foundation: environment, repository, safety controls | Done |
-| 2 | Floci (local AWS emulator) | Not started |
+| 2 | Floci (local AWS emulator) | Done |
 | 3 | Terraform (local) | Not started |
 | 4 | Python application | Not started |
 | 5 | Docker | Not started |
