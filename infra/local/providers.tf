@@ -26,11 +26,15 @@ provider "aws" {
   skip_metadata_api_check = true
   s3_use_path_style       = true
 
+  # s3control is easy to miss: the S3 bucket resource reads its tags through the
+  # S3 Control API, which otherwise takes its address from the environment.
+  # Found by guard test G3 (an environment variable repointed it).
   endpoints {
-    dynamodb = "http://localhost:4566"
-    iam      = "http://localhost:4566"
-    s3       = "http://localhost:4566"
-    sqs      = "http://localhost:4566"
-    sts      = "http://localhost:4566"
+    dynamodb  = "http://localhost:4566"
+    iam       = "http://localhost:4566"
+    s3        = "http://localhost:4566"
+    s3control = "http://localhost:4566"
+    sqs       = "http://localhost:4566"
+    sts       = "http://localhost:4566"
   }
 }

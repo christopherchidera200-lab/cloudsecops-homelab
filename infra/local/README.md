@@ -17,13 +17,15 @@ terraform apply tfplan
 ## After make reset
 
 make reset wipes Floci's memory, but Terraform's state file still lists the old
-resources. Delete the stale state first, then apply again:
+resources. This is safe: the next plan notices that every resource "has been deleted"
+outside Terraform and proposes to create them again. No state clean-up is needed.
 
 ```bash
 cd infra/local
-rm -f terraform.tfstate terraform.tfstate.backup tfplan
 terraform plan -out=tfplan
 terraform apply tfplan
 ```
 
-State files are gitignored and disposable.
+Expect about a minute: each SQS queue takes roughly 25 seconds to create in Floci.
+Delete terraform.tfstate and terraform.tfstate.backup only if you want a completely
+fresh start. State files are gitignored and disposable.
