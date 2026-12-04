@@ -1,6 +1,6 @@
 # Phase 3 evidence: Terraform (local)
 
-Status: evidence complete; awaiting owner approval of phase completion.
+Status: complete. Approved by the owner on 4 December 2026, with no open exceptions from this phase.
 
 Collected 2 to 3 December 2026. Outputs are copied from real terminal sessions and
 trimmed where marked. No secrets are included. Every Terraform and AWS CLI command ran
@@ -270,4 +270,4 @@ b20c294 feat: add terraform local root skeleton with pinned aws provider and loc
 
 ## Sign-off
 
-Phase completion approved by owner: pending.
+Phase completion approved by owner: Christopher, 4 December 2026.
