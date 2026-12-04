@@ -20,6 +20,11 @@ column in. Do not treat an allow or deny result from Floci as proof of AWS behav
 | F9 | Image declares /app/data as a Docker volume | Every start created an unnamed volume that survived make down; one held 1.161 kB although storage mode was memory | n/a | Mitigated by a tmpfs over /app/data in compose.yaml; use docker rm -fv for ad hoc containers |
 | F10 | Entrypoint privileges | Starts as root, then re-executes as uid 1001 with chroot --userspec | n/a | cap_drop ALL plus SETUID, SETGID and SYS_CHROOT; found by experiment |
 | F11 | Default network exposure | The image command binds 0.0.0.0 inside the container and enables unsafe network exposure | n/a | The host-side publish on 127.0.0.1 is the only exposure control; proven in docs/evidence/phase-02.md |
+| F12 | Terraform operation timing | SQS queue: create about 25 s, in-place update about 25 s, destroy about 42 s. S3 bucket about 1 s. DynamoDB table: create about 6 s, destroy under 1 s | Not tested | A full apply or destroy takes one to one and a half minutes; CI timeouts must allow it |
+| F13 | SQS redrive on the Terraform-built queues (maxReceiveCount 3) | Received three times (counts 1, 2, 3); the fourth receive returned nothing and the message moved to the DLQ; one receive from the DLQ showed count 5 | Not tested | Same as F5; the move happens on the receive attempt after the limit |
+| F14 | Terraform idempotency and drift | After every apply the next plan reported no changes. Hand edits and a hand deletion were detected by plan and repaired by apply | Not tested | No perpetual diffs on the table, index, queues or bucket with provider 6.73.0 |
+| F15 | S3 Control tag API used by the provider's bucket resource | Floci answers it; every plan and apply of the bucket worked | Not tested | s3control must be pinned in the provider endpoints block (found by guard test G3) |
+| F16 | IAM policy enforcement | Not tested. The policy documents are built locally by Terraform and never attached to anything; nothing in Floci checks them | Real AWS enforces them | Least privilege is verified by reading only until Phase 12; a missing action such as s3:ListBucket would show up only on real AWS |
 
 ## Open items (not yet tested)
 

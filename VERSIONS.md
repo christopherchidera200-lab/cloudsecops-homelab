@@ -10,6 +10,7 @@
 | Git | 2.53.0 | |
 | GNU Make | 4.4.1 | |
 | Terraform | 1.16.2 | Linux build |
+| Terraform AWS provider | 6.73.0 | pinned exactly in infra/local/versions.tf; lock file committed; newest stable release at least 14 days old when chosen |
 | kubectl | client 1.37.0 | |
 | Python | 3.14.4 | system Python |
 | Gitleaks | 8.30.1 | installed at ~/.local/bin, checksum verified |
