@@ -6,9 +6,9 @@ botocore==1.44.8
 click==8.5.1
 fastapi==0.165.0
 h11==0.16.0
-idna==3.21
+idna==3.20
 jmespath==1.1.0
-opentelemetry-api==1.46.1
+opentelemetry-api==1.45.2
 prometheus_client==0.26.0
 pydantic==2.14.4
 pydantic_core==2.50.5
