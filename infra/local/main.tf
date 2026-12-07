@@ -36,6 +36,12 @@ resource "aws_dynamodb_table" "jobs" {
     type = "S"
   }
 
+  # Time key for the status index, so status queries can return newest first.
+  attribute {
+    name = "created_at"
+    type = "S"
+  }
+
   global_secondary_index {
     name            = "status-index"
     projection_type = "ALL"
@@ -43,6 +49,11 @@ resource "aws_dynamodb_table" "jobs" {
     key_schema {
       attribute_name = "status"
       key_type       = "HASH"
+    }
+
+    key_schema {
+      attribute_name = "created_at"
+      key_type       = "RANGE"
     }
   }
 
