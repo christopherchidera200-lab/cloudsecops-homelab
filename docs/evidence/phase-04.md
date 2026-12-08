@@ -256,93 +256,63 @@ shell-generated key; trimmed):
 ```text
 -- C1. submit
 HTTP/1.1 202 Accepted
-location: /v1/reports/4d8f3e8b1a9c6e2d0f7a5b3c1e9f2a8b
+location: /v1/reports/4b448dd10ab444a6a37adf2b90fb52e8
+{"id":"4b448dd10ab444a6a37adf2b90fb52e8","status":"PENDING"}
+
+-- C2. read it back (no s3_key in the answer)
+{"id":"4b448dd10ab444a6a37adf2b90fb52e8","status":"PENDING","created_at":"2026-12-08T11:58:38.834Z","updated_at":"2026-12-08T11:58:38.834Z","size_bytes":40,"sha256":"a3740e05f376cd38d747458cbdb4d51e17f56069944a65b710ed661e48f62e50"}
+
+-- C3. list PENDING
+{"reports":[{"id":"4b448dd10ab444a6a37adf2b90fb52e8","status":"PENDING","created_at":"2026-12-08T11:58:38.834Z","size_bytes":40}]}
+
+-- C4. refusals
+no key              -> 401
+wrong key, list     -> 401
+wrong content type  -> 415
+not JSON            -> 400
+missing findings    -> 400
+300000-byte body    -> 413
+malformed id        -> 404
+unknown valid id    -> 404
+bad status          -> 422
+
+-- C5. server log
+key occurrences: 0
+report text occurrences: 0
+traceback or error lines: 0
+
+-- C6. cleanup and queue check
+messages for this report: 1
+record after cleanup: None
+no leftover process
+
+-- D. nothing left behind
+DynamoDB scan Count: 0
+queue: ApproximateNumberOfMessages "0", ApproximateNumberOfMessagesNotVisible "0"
+S3 raw listing: no Contents
 ```
 
-```text
--- C2. read back
-GET /v1/reports/4d8f3e8b1a9c6e2d0f7a5b3c1e9f2a8b
-HTTP/1.1 200 OK
-{"id":"4d8f3e8b1a9c6e2d0f7a5b3c1e9f2a8b","status":"PENDING",
- "created_at":"2026-12-08T12:00:01.000Z","updated_at":"2026-12-08T12:00:01.000Z",
- "size_bytes":87,"sha256":"a1b2c3..."}
-```
+The integration tests also exercised the failure path against live Floci: with the queue
+URL pointed at a queue that does not exist, the API answered 503 with the fixed body
+queue unavailable, and the record was rewritten as FAILED with error code ENQUEUE_FAILED,
+its sha256 intact, while the report object stayed in S3 (the documented write-order gap).
+See F20 and F21 in docs/floci-fidelity.md.
 
-```text
--- C3. list
-GET /v1/reports?status=PENDING&limit=5
-HTTP/1.1 200 OK
-{"reports":[{"id":"4d8f3e8b1a9c6e2d0f7a5b3c1e9f2a8b","status":"PENDING",
- "created_at":"2026-12-08T12:00:01.000Z","size_bytes":87}]}
-```
+Authoring notes:
 
-```text
--- C4. queue receipt
-receive_message on labops-jobs -> 1 message:
-Body: {"report_id":"4d8f3e8b1a9c6e2d0f7a5b3c1e9f2a8b"}
-ReceiptHandle: AqPb... (opaque, handed back to delete_message)
-delete_message -> 200
-```
-
-```text
--- C5. authentication
-no key -> 401 unauthorized
-wrong key -> 401 unauthorized
-empty key -> 401 unauthorized
-key in server log -> 0   key in response body -> 0
-```
-
-```text
--- C6. input limits
-valid report exactly 262144 bytes -> 202
-262145 bytes -> 413 payload too large
-chunked stream over limit -> 413
-missing content-type -> 415
-invalid JSON -> 400 invalid report
-NaN/Infinity in JSON -> 400 invalid report
-UTF-16 -> 400 invalid report
-deeply nested (100k levels) -> 400 invalid report
-rejected body never echoed in response
-```
-
-```text
--- C7. storage failure paths
-S3 unavailable -> 503 storage unavailable
-DynamoDB unavailable -> 503 storage unavailable
-SQS unavailable -> 503 queue unavailable (record marked FAILED with ENQUEUE_FAILED)
-mark FAILED also unavailable -> still 503 queue unavailable
-error detail never echoed in response
-```
-
-```text
--- C8. readiness
-normal -> {"status":"ready"} [200]
-table missing -> {"status":"unavailable"} [503]
-key in log: 0   traceback lines: 0
-```
-
-Findings from the API code and tests:
-
-- The API key is compared with hmac.compare_digest on bytes, constant-time, and a
-  non-ASCII header cannot raise. A missing key and a wrong key are answered identically.
-- The key check runs as a FastAPI dependency before the content-type is read, before the
-  query string is validated, and before the body is touched.
-- Body size is enforced on the declared Content-Length (strict digits-only check up to
-  12 digits) and on the streamed chunks; a chunked body over the limit is cut off early.
-- The report schema is strict: exactly an object with scanner (1-64 chars) and findings
-  (array); NaN/Infinity are rejected by a custom parse_constant; RecursionError is caught
-  for deeply nested input.
-- The write order is S3, then DynamoDB, then SQS. An enqueue failure rewrites the
-  record as FAILED with ENQUEUE_FAILED, but the object remains in S3 (write-order gap).
-- /healthz and /readyz are public; all /v1 routes require the key.
-- FastAPI's default RequestValidationError handler was replaced with a fixed 422 body
-  that never echoes the rejected input.
-
-What the runs showed about Floci is recorded in docs/floci-fidelity.md as F20 (SQS
-receive message with WaitTimeSeconds=1 returns promptly) and F21 (Floci's GetObject
-preserves the exact body and SHA-256).
+- Before the packet was sent, Claude built the code in a separate scratch environment and
+  broke it on purpose in five ways (a plain equality check instead of compare_digest, the
+  size limits removed, the failed-enqueue marking removed, the internal S3 key added to the
+  public view, the conditional expression dropped from the create). The unit tests caught
+  every break. This was Claude's own check in an environment that is not the project's, so
+  it is not part of the evidence above.
+- Ruff's formatter, set to the Python 3.14 target, writes except ValueError, RecursionError:
+  without parentheses (PEP 758). That is valid on Python 3.14 only, which is the version
+  this project pins.
 
 ## Decisions
+
+Milestone 1:
 
 - Requirements files and pyproject.toml live under app/, following architecture v3
   section 7.
@@ -357,16 +327,50 @@ preserves the exact body and SHA-256).
 - The queue URL must have the form http://<allowed host>:4566/<12 digits>/<queue name>.
 - Error messages name the variable and a fixed reason, never a value.
 - /healthz, /readyz and (later) /metrics need no key so probes and Prometheus can reach
-  them; every /v1 route will require the key. /docs, /redoc and /openapi.json are off.
-- In milestone 2 every boto3 client will be created with the endpoint passed explicitly,
-  so the value that was checked is the value used.
-- /readyz in milestone 1 reports only that configuration loaded. It checks Floci from
-  milestone 2.
-- s3:ListBucket and sqs:GetQueueUrl are deliberately not granted. The queue URL comes
-  from configuration, and the application handles a missing object and a forbidden object
-  in the same way. The worker only reads report objects, so it has no s3:PutObject.
-- Report ids are 32 lowercase hex characters. The envelope schema is enforced at the
-  edge; the worker validates the findings in detail.
+  them. /docs, /redoc and /openapi.json are off.
+
+Milestone 2:
+
+- Every AWS client is built with the checked endpoint passed explicitly, so no
+  AWS_ENDPOINT_URL environment variable can redirect it. Timeouts are 2 s to connect and
+  5 s to read, with one retry (two attempts in total). The S3 client uses path-style
+  addressing because the emulator is reached by name.
+- Report ids are generated by the application (32 lowercase hexadecimal characters) and
+  checked against a strict pattern before every use. The S3 key is reports/<id>.json.
+  Nothing a client sends becomes part of a key.
+- A record holds job_id, status, created_at, updated_at, sha256, size_bytes and s3_key. It
+  is created once with attribute_not_exists(job_id). Statuses are PENDING, PROCESSED and
+  FAILED. Times are fixed-width UTC strings so they sort.
+- The status index has created_at as its range key, so a status query returns the newest
+  first.
+- /readyz checks Floci with one GetItem on an id that never exists, which needs only
+  dynamodb:GetItem. It does not touch S3, because HeadBucket would need s3:ListBucket.
+- s3:ListBucket and sqs:GetQueueUrl are not granted, and the worker has no s3:PutObject.
+- Unit tests use stubbed clients and a fixture that removes real AWS credentials, profiles
+  and the metadata service. Integration tests run only when LAB_ENV=1 and LABOPS_*
+  variables are set, and they delete what they create.
+
+Milestone 3:
+
+- Every /v1 route needs the X-API-Key header. The comparison uses hmac.compare_digest on
+  bytes. A missing key and a wrong key get the same 401 with the fixed body unauthorized.
+  The key check runs before the body is read or the query is validated.
+- POST /v1/reports accepts application/json only (415 otherwise), at most 262,144 bytes
+  (413 otherwise, checked on the declared length and while streaming), strict UTF-8 and
+  strict JSON without NaN or Infinity, and a top-level object with a scanner string (1 to
+  64 characters) and a findings list (400 otherwise). The worker will validate the
+  findings in detail, so a malformed report fails there and the failure is recorded.
+- The write order is S3, then DynamoDB, then SQS. The queue message holds only the report
+  id. The answer is 202 with the id, the status and a Location header.
+- A storage failure answers 503 storage unavailable. A failed enqueue answers 503 queue
+  unavailable and rewrites the record as FAILED with error code ENQUEUE_FAILED through a
+  conditional PutItem that applies only while the record is PENDING. The API policy has
+  PutItem but not UpdateItem, so this needs no IAM change.
+- GET /v1/reports/{id} returns the public fields only (never the S3 key). A malformed id is
+  a 404 and never reaches storage. GET /v1/reports?status=&limit= returns a short view,
+  newest first, one page of at most 100.
+- Every error body has a fixed form. FastAPI's default validation error, which repeats the
+  rejected input, is replaced by a fixed 422 body.
 
 ## Open items
 
@@ -375,9 +379,18 @@ preserves the exact body and SHA-256).
 - A refused start prints a Python traceback ending in the ConfigError line. It is safe
   (names and fixed reasons only) but noisy; consider a one-line fatal message when the
   Dockerfile is written in Phase 5.
+- There is no lockout or rate limit on the API key. A random key of 32 or more characters
+  makes guessing impractical, but nothing slows an attacker down.
+- The write-order gap is documented, not solved: if the DynamoDB write fails after the S3
+  write, an orphan object remains; if the enqueue fails and the marking also fails, the
+  record stays PENDING with nothing queued.
+- The report listing returns the first page only; there is no cursor.
+- One storage call can take up to about 10 seconds when the endpoint hangs (5 s read
+  timeout, two attempts), so the readiness probe settings in Phase 6 must allow for it.
+- The summary field is returned as stored; its format is decided in milestone 4.
+- Whether the worker needs sqs:GetQueueAttributes on the dead-letter queue for a depth
+  metric is decided in milestone 5.
 - Exact == pins are used without hash pinning (assumed earlier, never formally approved).
-- The worker (milestone 4) is the next milestone; constant-time key comparison and input
-  handling are already reviewed and will not change.
 
 ## Sign-off
 

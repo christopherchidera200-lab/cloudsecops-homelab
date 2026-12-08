@@ -1,8 +1,9 @@
 # Floci fidelity register
 
 Where Floci behaves differently from real AWS, or in an unusual way. Floci version:
-2.6.0 (native image, pinned by digest in compose.yaml). Findings are from hands-on
-exercises on 30 November 2026.
+2.6.0 (native image, pinned by digest in compose.yaml). F1 to F11 are from hands-on
+exercises on 30 November 2026, F12 to F16 were added in Phase 3 (2 to 3 December) and F17
+to F21 in Phase 4 (7 to 8 December).
 
 "Not tested" means real AWS has not been used for that behaviour. Phase 12 may fill that
 column in. Do not treat an allow or deny result from Floci as proof of AWS behaviour.
@@ -25,16 +26,17 @@ column in. Do not treat an allow or deny result from Floci as proof of AWS behav
 | F14 | Terraform idempotency and drift | After every apply the next plan reported no changes. Hand edits and a hand deletion were detected by plan and repaired by apply | Not tested | No perpetual diffs on the table, index, queues or bucket with provider 6.73.0 |
 | F15 | S3 Control tag API used by the provider's bucket resource | Floci answers it; every plan and apply of the bucket worked | Not tested | s3control must be pinned in the provider endpoints block (found by guard test G3) |
 | F16 | IAM policy enforcement | Not tested. The policy documents are built locally by Terraform and never attached to anything; nothing in Floci checks them | Real AWS enforces them | Least privilege is verified by reading only until Phase 12; a missing action such as s3:ListBucket would show up only on real AWS |
-| F17 | DynamoDB conditional create (attribute_not_exists) | A second PutItem with the same key and that condition is rejected with ConditionalCheckFailedException | Not tested | The application's create_record relies on it; works as expected |
-| F18 | DynamoDB global secondary index with hash and range keys | Query on status-index (status HASH, created_at RANGE) with ScanIndexForward=false returns items newest-first | Not tested | The list_by_status function uses this; works as expected |
-| F19 | DynamoDB index key change applied in-place | Changing the index from status HASH to status HASH, created_at RANGE was an in-place update; the apply finished and the new index was queryable immediately | Not tested | The Terraform plan for milestone 2 used an in-place change; no table recreation needed |
-| F20 | SQS receive with WaitTimeSeconds=1 | Returns promptly whether messages are available or not | Not tested | The integration test uses WaitTimeSeconds=1; it returns in under a second |
-| F21 | S3 GetObject preserves the exact body and SHA-256 | A body written by PutObject is returned byte-for-byte by GetObject; the SHA-256 matches | Not tested | The manual proof and integration test both verified this |
+| F17 | DynamoDB conditional create: PutItem with attribute_not_exists(job_id) on an id that already exists | Refused with ConditionalCheckFailedException, and the first record was kept unchanged (integration test, 7 and 8 December) | Not tested | Duplicate-write protection can be tested locally |
+| F18 | DynamoDB index query on a status index with a created_at range key, ScanIndexForward false | Two records created a millisecond apart came back newest first, and a Limit of 2 returned both (integration test, 7 and 8 December) | Not tested | Newest-first listing can be tested locally |
+| F19 | Changing a global secondary index key schema in place through Terraform | The plan removed and re-added the index inside one in-place table update; the apply finished in 0 s, the table and index were ACTIVE, the second plan showed no changes and an index query worked (Terraform apply, 7 to 8 December) | Not tested; AWS rebuilds the index and reports it as CREATING while it backfills | An index change looks instant locally; do not use it to estimate real timing |
+| F20 | DynamoDB conditional PutItem with attribute_exists(job_id) AND #s = :pending, using ExpressionAttributeNames and ExpressionAttributeValues | Accepted and applied while the record was PENDING: it was rewritten as FAILED with its error code, and the record then appeared under the FAILED status (integration test, 8 December). Floci refusing the write when the condition is false was not observed | Not tested | The refusal case is covered only by stubbed unit tests that check the exact request; add a live test if the worker depends on it |
+| F21 | SQS send to a queue that does not exist | The send failed and the application treated it as a failed enqueue (integration test, 8 December). The error code was not recorded | Not tested | A missing queue is detectable locally; record the code if a later test needs it |
 
 ## Open items (not yet tested)
 
 - IAM policy enforcement (assumed absent; Floci describes IAM and STS as partial)
 - Behaviour with wrong or missing credentials
 - FIFO queues and S3 pre-signed URLs
+- Whether Floci refuses a conditional write when its condition is false (see F20)
 - Anything that needs Docker (Lambda, RDS, EC2): cannot work here because the Docker
   socket is deliberately not provided
