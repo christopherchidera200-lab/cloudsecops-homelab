@@ -8,6 +8,7 @@ operation and an error code only, never a request body or a record value.
 """
 
 import hashlib
+import json
 import re
 import uuid
 from dataclasses import dataclass
@@ -30,6 +31,7 @@ REPORT_ID_PATTERN = re.compile(r"[0-9a-f]{32}")
 READINESS_ID = "0" * 32
 STATUS_INDEX = "status-index"
 MAX_LIST_LIMIT = 100
+ERROR_CODE_PATTERN = re.compile(r"[A-Z_]{1,40}")
 
 # Short timeouts and one retry (two attempts in total), so a stuck endpoint fails a
 # request in seconds instead of hanging it.
@@ -113,11 +115,22 @@ def _decode(item: dict[str, Any]) -> dict[str, Any]:
 class Storage:
     """S3 report bodies and DynamoDB job records for the labops application."""
 
-    def __init__(self, s3: Any, dynamodb: Any, bucket: str, table: str) -> None:
+    def __init__(
+        self,
+        s3: Any,
+        dynamodb: Any,
+        bucket: str,
+        table: str,
+        *,
+        sqs: Any = None,
+        queue_url: str = "",
+    ) -> None:
         self.s3 = s3
         self.dynamodb = dynamodb
         self.bucket = bucket
         self.table = table
+        self.sqs = sqs
+        self.queue_url = queue_url
 
     @classmethod
     def from_settings(cls, settings: Settings) -> Storage:
@@ -131,6 +144,8 @@ class Storage:
             dynamodb=boto3.client("dynamodb", config=_BASE_CONFIG, **common),
             bucket=settings.s3_bucket,
             table=settings.dynamodb_table,
+            sqs=boto3.client("sqs", config=_BASE_CONFIG, **common),
+            queue_url=settings.sqs_queue_url,
         )
 
     def put_report_body(self, report_id: str, body: bytes) -> StoredReport:
@@ -172,6 +187,54 @@ class Storage:
             raise _fail("dynamodb put_item", exc) from None
         except BotoCoreError as exc:
             raise _fail("dynamodb put_item", exc) from None
+
+    def mark_failed(
+        self,
+        report_id: str,
+        stored: StoredReport,
+        created_at: str,
+        now: str,
+        error_code: str,
+    ) -> None:
+        """Rewrite a record as FAILED, but only while it is still PENDING.
+
+        The API may put and get items but not update them, so this is a conditional
+        PutItem that replaces the record it just created.
+        """
+        _require_id(report_id)
+        if not ERROR_CODE_PATTERN.fullmatch(error_code):
+            raise ValueError("invalid error code")
+        item = {
+            "job_id": {"S": report_id},
+            "status": {"S": STATUS_FAILED},
+            "created_at": {"S": created_at},
+            "updated_at": {"S": now},
+            "sha256": {"S": stored.sha256},
+            "size_bytes": {"N": str(stored.size_bytes)},
+            "s3_key": {"S": stored.s3_key},
+            "error_code": {"S": error_code},
+        }
+        try:
+            self.dynamodb.put_item(
+                TableName=self.table,
+                Item=item,
+                ConditionExpression="attribute_exists(job_id) AND #s = :pending",
+                ExpressionAttributeNames={"#s": "status"},
+                ExpressionAttributeValues={":pending": {"S": STATUS_PENDING}},
+            )
+        except (BotoCoreError, ClientError) as exc:
+            raise _fail("dynamodb put_item", exc) from None
+
+    def send_report_id(self, report_id: str) -> None:
+        """Enqueue the report id for the worker. The message carries nothing else."""
+        _require_id(report_id)
+        if self.sqs is None:
+            raise StorageError("sqs send_message failed: NotConfigured")
+        body = json.dumps({"report_id": report_id}, separators=(",", ":"))
+        try:
+            self.sqs.send_message(QueueUrl=self.queue_url, MessageBody=body)
+        except (BotoCoreError, ClientError) as exc:
+            raise _fail("sqs send_message", exc) from None
 
     def get_record(self, report_id: str) -> dict[str, Any] | None:
         """Return the record as a plain dict, or None if there is no such report."""

@@ -1,8 +1,15 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from labops.config import Settings
+from labops.reports import router
 from labops.storage import Storage, StorageError
+
+
+async def _invalid_request(_request: Request, _exc: RequestValidationError) -> JSONResponse:
+    """FastAPI's default error body repeats the rejected input. This one never does."""
+    return JSONResponse({"detail": "invalid request"}, status_code=422)
 
 
 def create_app(settings: Settings | None = None, storage: Storage | None = None) -> FastAPI:
@@ -25,6 +32,8 @@ def create_app(settings: Settings | None = None, storage: Storage | None = None)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings = settings
     app.state.storage = storage
+    app.add_exception_handler(RequestValidationError, _invalid_request)
+    app.include_router(router)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
