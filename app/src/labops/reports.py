@@ -24,7 +24,6 @@ PUBLIC_FIELDS = (
     "updated_at",
     "size_bytes",
     "sha256",
-    "summary",
     "error_code",
 )
 LIST_FIELDS = ("status", "created_at", "size_bytes")
@@ -40,6 +39,21 @@ class ReportEnvelope(BaseModel):
 
     scanner: str = Field(min_length=1, max_length=64)
     findings: list[Any]
+
+
+def _summary_value(stored: Any) -> Any:
+    """The worker stores the summary as a JSON object inside a string.
+
+    It is returned as an object. Anything that is not such a string is returned as stored.
+    """
+    if isinstance(stored, str):
+        try:
+            parsed = json.loads(stored)
+        except ValueError, RecursionError:
+            return stored
+        if isinstance(parsed, dict):
+            return parsed
+    return stored
 
 
 def _require_json_content_type(request: Request) -> None:
@@ -125,6 +139,8 @@ def get_report(report_id: str, request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="not found")
     view: dict[str, Any] = {"id": report_id}
     view.update({name: record[name] for name in PUBLIC_FIELDS if name in record})
+    if "summary" in record:
+        view["summary"] = _summary_value(record["summary"])
     return view
 
 

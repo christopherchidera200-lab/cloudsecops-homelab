@@ -2,19 +2,21 @@ import os
 import re
 import string
 from collections.abc import Mapping
+from typing import ClassVar, Self
 from urllib.parse import SplitResult, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, field_validator
 
-# Environment variable name for each Settings field.
-ENV_VAR_MAP = {
+# Environment variable name for each field the API and the worker share.
+SHARED_ENV_VARS = {
     "aws_endpoint_url": "LABOPS_AWS_ENDPOINT_URL",
     "aws_region": "LABOPS_AWS_REGION",
     "s3_bucket": "LABOPS_S3_BUCKET",
     "dynamodb_table": "LABOPS_DYNAMODB_TABLE",
     "sqs_queue_url": "LABOPS_SQS_QUEUE_URL",
-    "api_key": "LABOPS_API_KEY",
 }
+# The API also needs its key. The worker never receives it.
+ENV_VAR_MAP = {**SHARED_ENV_VARS, "api_key": "LABOPS_API_KEY"}
 
 ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost", "floci"})
 REQUIRED_PORT = 4566
@@ -60,22 +62,22 @@ def _parse_emulator_url(value: str) -> SplitResult:
     return parsed
 
 
-class Settings(BaseModel):
-    """Frozen settings loaded from environment variables.
+class EmulatorSettings(BaseModel):
+    """The settings the API and the worker share: where Floci is and what to use in it.
 
-    Only Settings.from_env is used by the application. Constructing Settings
-    directly may produce Pydantic error text that includes input values, so do
-    not log it.
+    Only from_env is used by the applications. Constructing a settings class directly
+    may produce Pydantic error text that includes input values, so do not log it.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    env_vars: ClassVar[dict[str, str]] = SHARED_ENV_VARS
 
     aws_endpoint_url: str = Field(min_length=1)
     aws_region: str = Field(pattern=r"^[a-z0-9-]{1,64}$")
     s3_bucket: str = Field(pattern=r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
     dynamodb_table: str = Field(pattern=r"^[A-Za-z0-9_.-]{3,255}$")
     sqs_queue_url: str = Field(min_length=1, max_length=512)
-    api_key: SecretStr
 
     @field_validator("aws_endpoint_url", mode="after")
     @classmethod
@@ -101,22 +103,9 @@ class Settings(BaseModel):
             raise ValueError("URL does not match canonical form")
         return v
 
-    @field_validator("api_key", mode="after")
     @classmethod
-    def _validate_api_key(cls, v: SecretStr) -> SecretStr:
-        """Accept 32 to 256 printable ASCII characters with no whitespace."""
-        key = v.get_secret_value()
-        if not 32 <= len(key) <= 256:
-            raise ValueError("length must be 32-256")
-        if any(c.isspace() for c in key):
-            raise ValueError("must not contain whitespace")
-        if not all(c in string.printable for c in key):
-            raise ValueError("must be printable ASCII only")
-        return v
-
-    @classmethod
-    def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
-        """Load Settings from environment variables.
+    def from_env(cls, environ: Mapping[str, str] | None = None) -> Self:
+        """Load the settings from environment variables.
 
         Args:
             environ: Mapping of environment variables. Defaults to os.environ.
@@ -133,7 +122,7 @@ class Settings(BaseModel):
 
         values = {}
         errors = []
-        for field_name, env_name in ENV_VAR_MAP.items():
+        for field_name, env_name in cls.env_vars.items():
             raw = environ.get(env_name)
             if raw is None or raw == "":
                 errors.append(f"{env_name}: missing or empty")
@@ -148,7 +137,7 @@ class Settings(BaseModel):
                     continue
                 loc = err.get("loc", ())
                 if loc:
-                    env_name = ENV_VAR_MAP.get(str(loc[0]), str(loc[0]))
+                    env_name = cls.env_vars.get(str(loc[0]), str(loc[0]))
                     errors.append(f"{env_name}: {err.get('msg', 'invalid')}")
             if not errors:
                 errors.append("configuration: invalid")
@@ -156,3 +145,28 @@ class Settings(BaseModel):
             raise ConfigError("; ".join(errors)) from None
 
         return settings
+
+
+class Settings(EmulatorSettings):
+    """The API's settings: the shared ones plus the API key."""
+
+    env_vars: ClassVar[dict[str, str]] = ENV_VAR_MAP
+
+    api_key: SecretStr
+
+    @field_validator("api_key", mode="after")
+    @classmethod
+    def _validate_api_key(cls, v: SecretStr) -> SecretStr:
+        """Accept 32 to 256 printable ASCII characters with no whitespace."""
+        key = v.get_secret_value()
+        if not 32 <= len(key) <= 256:
+            raise ValueError("length must be 32-256")
+        if any(c.isspace() for c in key):
+            raise ValueError("must not contain whitespace")
+        if not all(c in string.printable for c in key):
+            raise ValueError("must be printable ASCII only")
+        return v
+
+
+class WorkerSettings(EmulatorSettings):
+    """The worker's settings: the shared ones only. The worker never holds the API key."""
