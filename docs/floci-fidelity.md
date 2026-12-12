@@ -3,7 +3,7 @@
 Where Floci behaves differently from real AWS, or in an unusual way. Floci version:
 2.6.0 (native image, pinned by digest in compose.yaml). F1 to F11 are from hands-on
 exercises on 30 November 2026, F12 to F16 were added in Phase 3 (2 to 3 December) and F17
-to F21 in Phase 4 (7 to 8 December).
+to F25 in Phase 4 (7 to 11 December).
 
 "Not tested" means real AWS has not been used for that behaviour. Phase 12 may fill that
 column in. Do not treat an allow or deny result from Floci as proof of AWS behaviour.
@@ -31,12 +31,16 @@ column in. Do not treat an allow or deny result from Floci as proof of AWS behav
 | F19 | Changing a global secondary index key schema in place through Terraform | The plan removed and re-added the index inside one in-place table update; the apply finished in 0 s, the table and index were ACTIVE, the second plan showed no changes and an index query worked (Terraform apply, 7 to 8 December) | Not tested; AWS rebuilds the index and reports it as CREATING while it backfills | An index change looks instant locally; do not use it to estimate real timing |
 | F20 | DynamoDB conditional PutItem with attribute_exists(job_id) AND #s = :pending, using ExpressionAttributeNames and ExpressionAttributeValues | Accepted and applied while the record was PENDING: it was rewritten as FAILED with its error code, and the record then appeared under the FAILED status (integration test, 8 December). Floci refusing the write when the condition is false was not observed | Not tested | The refusal case is covered only by stubbed unit tests that check the exact request; add a live test if the worker depends on it |
 | F21 | SQS send to a queue that does not exist | The send failed and the application treated it as a failed enqueue (integration test, 8 December). The error code was not recorded | Not tested | A missing queue is detectable locally; record the code if a later test needs it |
+| F22 | S3 GetObject on a report object that was deleted | The read failed with a code the worker maps to "report unavailable" (NoSuchKey or AccessDenied) and the record ended FAILED with REPORT_UNAVAILABLE (integration test, 11 December). The exact code was not recorded | Not tested; real S3 without s3:ListBucket answers AccessDenied for a missing key | The worker treats both codes alike, so it does not depend on which one Floci uses |
+| F23 | SQS poison message: receive, then ChangeMessageVisibility to 1 s, repeated | The message came back after about a second each time and reached the dead-letter queue; the whole test took 4.06 s (integration test, 11 December). The number of receives was not recorded | Not tested | The dead-letter path can be tested in seconds; the redrive policy (three receives) still decides when the move happens |
+| F24 | DynamoDB conditional UpdateItem: SET #s and #u plus #m or #e, condition #s = :pending, with ExpressionAttributeNames and ExpressionAttributeValues | Accepted and applied on a PENDING record: it became PROCESSED with a summary, or FAILED with an error code (integration tests and manual proof, 11 December). Floci refusing the update when the record is not PENDING was not observed, because the duplicate-delivery test is stopped by the worker's own status check before any update | Not tested | Same open question as F20; the refusal is covered only by stubbed unit tests |
+| F25 | SQS long polling: ReceiveMessage with WaitTimeSeconds 20 on an empty queue | The call waited for the whole wait time: the worker stopped about 20 s after SIGTERM, when its current poll ended (manual proof, 11 December) | Not tested | Shutdown can take up to the wait time; the termination grace period in Phase 6 must be longer |
 
 ## Open items (not yet tested)
 
 - IAM policy enforcement (assumed absent; Floci describes IAM and STS as partial)
 - Behaviour with wrong or missing credentials
 - FIFO queues and S3 pre-signed URLs
-- Whether Floci refuses a conditional write when its condition is false (see F20)
+- Whether Floci refuses a conditional write when its condition is false (see F20 and F24)
 - Anything that needs Docker (Lambda, RDS, EC2): cannot work here because the Docker
   socket is deliberately not provided

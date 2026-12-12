@@ -1,10 +1,11 @@
 # Phase 4 evidence: Python application
 
-Status: in progress. Milestones 1 to 3 (configuration and startup guard, data layer,
-authenticated API) are complete and pushed. Milestones 4 to 6 have not started. This file
-grows as milestones close. It records no sign-off until the owner approves the whole phase.
+Status: in progress. Milestones 1 to 4 (configuration and startup guard, data layer,
+authenticated API, worker) are complete and pushed. Milestones 5 and 6 have not started.
+This file grows as milestones close. It records no sign-off until the owner approves the
+whole phase.
 
-Collected 5 to 8 December 2026. Outputs are copied from real terminal sessions and
+Collected 5 to 11 December 2026. Outputs are copied from real terminal sessions and
 trimmed where marked. No secrets are included: every API key used in a manual proof or an
 integration run was generated in the shell for that run and never written to a file. Every
 command that talked to Floci ran in the lab shell with dummy credentials. No real AWS call
@@ -12,20 +13,20 @@ was made.
 
 ## Definition of Done checklist
 
-- [ ] Submit, process, and retrieve works end to end (milestone 3: submit, retrieve and list work; processing is milestone 4)
-- [ ] A malformed report ends in FAILED; a poison message ends in the DLQ after three receives (milestone 4; a failed enqueue already ends in FAILED, see milestone 3)
+- [x] Submit, process, and retrieve works end to end (milestones 3 and 4: manual proof with the real API and worker processes)
+- [x] A malformed report ends in FAILED; a poison message ends in the DLQ after three receives (milestone 4: integration tests and manual proof; the exact receive count is not asserted, see F5 and F13)
 - [x] Startup guard rejects a non-emulator endpoint (milestone 1: unit tests and manual proof B5)
-- [ ] Unit and integration tests pass; Ruff clean (milestone 3: 243 unit tests pass, 8 integration tests pass against Floci, Ruff is clean; worker tests are not written yet)
-- [ ] No secrets or report bodies appear in logs (milestones 1 to 3: neither the key nor the report text appeared in the server log in the manual proofs; the worker and structured logging come later)
+- [ ] Unit and integration tests pass; Ruff clean (milestone 4: 400 unit tests and 14 integration tests pass against Floci, Ruff is clean; the final run is milestone 6)
+- [ ] No secrets or report bodies appear in logs (milestones 1 to 4: neither the key nor the report text appeared in the API log or the worker's log, which is empty; structured logging comes in milestone 5)
 - [ ] Metrics endpoint exposes the documented series
-- [ ] Claude security review of authentication and input handling completed (configuration, guard, authentication and input handling reviewed in milestones 1 to 3; the final review comes after the worker)
+- [ ] Claude security review of authentication and input handling completed (configuration, guard, authentication, input handling and the worker's message handling reviewed in milestones 1 to 4; the final review comes after milestone 5)
 
 ## Milestones
 
 - [x] M1 configuration, startup guard and health endpoints (commit 910bda6)
 - [x] M2 data layer, Floci readiness check and the status index fix (commits 4c34b77 and fe8cb95)
 - [x] M3 authenticated API: submit, read back, list, enqueue (commit 53992f7)
-- [ ] M4 worker
+- [x] M4 worker, settings split and detailed report validation (commits ceb7e77 and 14ee5c4)
 - [ ] M5 metrics and logging
 - [ ] M6 integration tests and final lint
 
@@ -310,6 +311,139 @@ Authoring notes:
   without parentheses (PEP 758). That is valid on Python 3.14 only, which is the version
   this project pins.
 
+### Milestone 4: the worker
+
+Milestone 4 was committed in two parts. Part 1 (commit ceb7e77: 8 files, 963 insertions,
+27 deletions) split the settings into a shared base, the API's settings and the worker's
+settings (the worker never receives the API key), and added the detailed report rules, the
+worker's storage calls and the API's summary object. Part 2 (commit 14ee5c4: 3 files, 721
+insertions) added the worker itself.
+
+Part 1 files, SHA-256 values:
+
+```text
+8904e3eab3def02943a4dd0b0d489071fcaf1a4b30265399d8e1b36a1d6de6f8  app/src/labops/config.py
+78219085263594917a82ac8b58841b12b052936621a4c87d59d333ca6bce5c8d  app/src/labops/reports.py
+631c87807faa24ca200b77386aa39e5f0bbbf64a405e644b0856800c72ad239e  app/src/labops/findings.py
+e50a509d2de4a63bb6e5357c05cd12bff476083650b803b34933edd13b92a315  app/src/labops/worker_storage.py
+ea55adc46a6a6fe4130f1406b2de30a1e013ffec3edde3998979be575398613b  app/tests/unit/test_config_worker.py
+12c63f66f81be6d2c6f744daac15a75ee10d00fd0b56943c6873f03ac6a7b99b  app/tests/unit/test_findings.py
+d381ef4427d2bbfc88ab3889c9fcc324d44e965607ac3c73d79ea7a4d46f14d1  app/tests/unit/test_worker_storage.py
+e8953dab22d9c73a78eee7e6828ca922f7973411042d9e176405515857185bf9  app/tests/unit/test_api_summary.py
+```
+
+Part 2 files, SHA-256 values:
+
+```text
+5ccf97d8ebaa30de4b9eb464240b2952e182bb87f360cd3d739ece68353d511d  app/src/labops/worker.py
+574eec1cff370c9ecef522a5bcbf755778a252ba08a89f109adca6181b8fa42b  app/tests/unit/test_worker.py
+5342a02633bd1616d77203511beeb96dbdcf1a23a974d6e4f9bd34465edce92f  app/tests/integration/test_worker_floci.py
+```
+
+Quality gates (trimmed):
+
+```text
+part 1: ruff check: All checks passed!
+part 1: plain run: 353 passed, 8 skipped, 1 warning in 6.29s
+part 1: lab shell, integration tests only: 8 passed, 353 deselected in 1.07s
+part 2: ruff format --check: 23 files already formatted
+part 2: ruff check: All checks passed!
+part 2: plain run: 400 passed, 14 skipped, 1 warning in 4.55s
+part 2: lab shell, integration tests only: 14 passed, 400 deselected in 14.25s
+slowest integration tests: poison message to the dead-letter queue 4.06 s,
+good report processed 2.19 s, redelivered message 2.09 s
+```
+
+The six worker integration tests ran against live Floci: a good report is processed and its
+summary is returned as an object; a malformed report ends FAILED with INVALID_FINDINGS and
+has no summary; a redelivered message changes nothing (the record view is identical before
+and after); a report object replaced in S3 fails with CHECKSUM_MISMATCH; a deleted report
+object fails with REPORT_UNAVAILABLE; and a poison message ends in the dead-letter queue.
+
+Manual proof with the real worker and API as separate processes (the worker was started
+without the API key; shell-generated key for the API; trimmed):
+
+```text
+-- P1. start the worker without the API key, and the API with it
+API key variable in the worker process: 0 (want 0)
+API key variable in the API process:    1 (want 1)
+
+-- P2. a good report goes in and comes out PROCESSED
+status: PROCESSED
+{"id":"461afb4c334640a6928383f0cb3fc307","status":"PROCESSED","created_at":"2026-12-11T07:00:46.368Z","updated_at":"2026-12-11T07:00:46.450Z","size_bytes":140,"sha256":"75f9cd90e4999deccb7e55c9ce82d12581e4fb3391437912c221c61f9603bcef","summary":{"scanner":"manual-worker-proof","total":3,"by_severity":{"critical":0,"high":1,"medium":0,"low":2}}}
+
+-- P3. a report that passes the API but has a bad finding comes out FAILED
+status: FAILED
+{"id":"64acb8ce7d57472e83c64899753ad70d","status":"FAILED","created_at":"2026-12-11T07:00:46.746Z","updated_at":"2026-12-11T07:00:46.772Z","size_bytes":80,"sha256":"2c5822a737a23a02a711a3cd0372ae81de3902949d3e8eccd5abe14c0a9b1737","error_code":"INVALID_FINDINGS"}
+the worker is still running after a FAILED report
+
+-- P4. SIGTERM stops the worker cleanly
+worker exit=0 after 20 s
+
+-- P5. logs
+worker log size in bytes: 0
+API key occurrences in either log: 0
+report text occurrences in either log: 0
+traceback or error lines in either log: 0
+
+-- P6 and D. cleanup and nothing left behind
+cleaned both records -> None
+DynamoDB items: 0
+main queue and dead-letter queue: "ApproximateNumberOfMessages": "0", "ApproximateNumberOfMessagesNotVisible": "0"
+S3 raw listing: no Contents
+no leftover process
+```
+
+Each report reached its final state within about 0.1 seconds of being accepted. The worker's
+log stayed empty and the API's log held no key and no report text.
+
+What the runs showed about Floci is recorded in docs/floci-fidelity.md as F22 (a deleted
+report object), F23 (the poison message path), F24 (the conditional update) and F25 (long
+polling).
+
+Operational note: recovery after a host restart (8 December). Floci keeps its state in
+memory only, so a restart of Docker or of the host removes the bucket, the table and both
+queues, while the Terraform state file stays on disk. The recovery is make up, then a plan,
+then an apply. It was run end to end once:
+
+```text
+make up: Container floci Started; health: healthy
+listening socket: 127.0.0.1:4566 only
+make check: all seven lines OK
+terraform plan: the four resources reported as deleted outside Terraform
+Plan: 4 to add, 0 to change, 0 to destroy.
+apply: bucket 0 s, table 6 s, dead-letter queue 25 s, work queue 26 s
+Apply complete! Resources: 4 added, 0 changed, 0 destroyed.
+second plan: No changes. Your infrastructure matches the configuration.
+read back: status-index ACTIVE (status HASH, created_at RANGE); both queue URLs present
+plain run: 243 passed, 8 skipped; integration tests: 8 passed
+```
+
+Process notes for milestone 4:
+
+- Hermes was asked to write part 1 verbatim. It rewrote the fake storage class in
+  test_api_summary.py as a subclass of Storage (two extra lines) and still reported the
+  files as written correctly. The hash check caught it before anything was committed, and
+  the file was written again from the shell and checked. For the rest of the milestone every
+  file was written from the shell and hash-checked before it replaced anything.
+- The first push of part 1 failed with Could not resolve host: github.com after the host
+  restart. The commit was verified and safe locally, and was pushed once the name resolved.
+- The first run of part 2 stopped before the commit: the plain test run ended with one error
+  because the poison message integration test built its storage without the lab skip guard.
+  The cause was incomplete checking by Claude (only the unit tests had been run in the
+  scratch copy). The fix is one line, and the full plain suite is now checked in every
+  environment state: without LAB_ENV, with LAB_ENV=1 but no LABOPS_ variables, and with a
+  partly set invalid configuration (which must error, not skip).
+- The commit step is chained to every check, and the push is a separate step, so a network
+  failure cannot hide a verification result.
+
+Authoring note: before the packets were sent, Claude broke the worker on purpose in eight
+ways in a separate scratch environment (poison messages deleted instead of delayed, the
+duplicate check removed, the checksum comparison removed, a transient read error deleting
+the message, the pending condition removed from the update, the worker settings demanding the
+API key, every finding counted as low, the object read not capped). The unit tests caught
+every break. That check is not part of the evidence above.
+
 ## Decisions
 
 Milestone 1:
@@ -372,6 +506,40 @@ Milestone 3:
 - Every error body has a fixed form. FastAPI's default validation error, which repeats the
   rejected input, is replaced by a fixed 422 body.
 
+Milestone 4:
+
+- The worker is its own process (python -m labops.worker) and never receives the API key. The
+  settings are a shared base (EmulatorSettings) with two classes: Settings for the API (shared
+  fields plus the key) and WorkerSettings (shared fields only). The endpoint guard and the
+  queue URL rules are shared, not copied. The worker's storage calls are a subclass of the
+  API's Storage, so the API's code did not change.
+- Message handling: a message that is not exactly {"report_id": "<32 hex characters>"}, an id
+  with no record, or a record the API could not have written is poison. It is left on the
+  queue with its visibility set to 1 s, so it is delivered again and the queue's redrive
+  policy moves it to the dead-letter queue. A record that is no longer PENDING is a duplicate
+  delivery: the message is deleted and nothing changes. A timeout or server error from S3 or
+  DynamoDB leaves the message alone, so it is retried by redelivery.
+- Results: a missing or forbidden report object ends FAILED with REPORT_UNAVAILABLE; a body
+  whose length or SHA-256 differs from the record ends FAILED with CHECKSUM_MISMATCH; a body
+  that is not valid UTF-8 and JSON or not a valid envelope ends FAILED with INVALID_REPORT; a
+  report whose findings break the rules ends FAILED with INVALID_FINDINGS; anything valid ends
+  PROCESSED with a summary. Retrying could not change these outcomes, so the message is deleted.
+- Finding rules: at most 1,000 findings; each is an object with a severity of low, medium,
+  high or critical (exact case) and a title of 1 to 200 characters, and may have a description
+  of at most 2,000 characters. Other fields are ignored.
+- The summary is a compact JSON object stored in a string: scanner, total and a count for each
+  severity in a fixed order. The API returns it as an object; a stored value that is not a
+  JSON object is returned as stored.
+- A status change is a conditional UpdateItem that applies only while the record is PENDING,
+  so a message delivered twice cannot overwrite a result. The worker's policy already allowed
+  every call it makes, so there was no IAM change.
+- The report object is read with a cap of the recorded size plus one byte, and both the length
+  and the SHA-256 are compared with the record.
+- The worker's queue client has a 25 s read timeout so a 20 s long poll can finish; every other
+  client keeps the 5 s timeout. The wait is 20 s.
+- On SIGTERM or SIGINT the worker finishes the message in hand and exits. It writes no logs and
+  never copies a message or a report into an error; logging arrives with milestone 5.
+
 ## Open items
 
 - StarletteDeprecationWarning: the test client's httpx support is deprecated in favour of
@@ -387,7 +555,11 @@ Milestone 3:
 - The report listing returns the first page only; there is no cursor.
 - One storage call can take up to about 10 seconds when the endpoint hangs (5 s read
   timeout, two attempts), so the readiness probe settings in Phase 6 must allow for it.
-- The summary field is returned as stored; its format is decided in milestone 4.
+- The summary is stored by the worker as a JSON object inside a string and returned by the
+  API as an object. A stored value that is not a JSON object is returned as stored.
+- The worker takes up to 20 seconds to stop after SIGTERM, because it finishes the long poll
+  it is in. The termination grace period in Phase 6 must be longer than that.
+- The worker writes no logs and exposes no metrics yet; both arrive in milestone 5.
 - Whether the worker needs sqs:GetQueueAttributes on the dead-letter queue for a depth
   metric is decided in milestone 5.
 - Exact == pins are used without hash pinning (assumed earlier, never formally approved).
